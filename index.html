@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Multiplayer Chess</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin: 0;
+        }
+        .container {
+            background: white;
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+        }
+        input {
+            padding: 10px;
+            font-size: 16px;
+            margin: 10px;
+            border: 2px solid #ddd;
+            border-radius: 5px;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background: #764ba2;
+        }
+        h1 {
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>♟️ Multiplayer Chess</h1>
+        <div>
+            <h3>Create New Game</h3>
+            <button onclick="createGame()">Create Game</button>
+        </div>
+        <div>
+            <h3>Join Existing Game</h3>
+            <input type="text" id="roomCode" placeholder="Enter Room Code">
+            <button onclick="joinGame()">Join Game</button>
+        </div>
+    </div>
+
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <script>
+        const socket = io();
+
+        function createGame() {
+            const roomCode = Math.random().toString(36).substring(2, 8).toUpperCase();
+            socket.emit('create_game', { room_code: roomCode });
+            
+            socket.once('game_created', () => {
+                window.location.href = `/game/${roomCode}`;
+            });
+        }
+
+        function joinGame() {
+            const roomCode = document.getElementById('roomCode').value.toUpperCase();
+            if (roomCode) {
+                socket.emit('join_game', { room_code: roomCode });
+                
+                socket.once('game_joined', (data) => {
+                    if (data.success) {
+                        window.location.href = `/game/${roomCode}`;
+                    } else {
+                        alert('Game not found!');
+                    }
+                });
+            }
+        }
+    </script>
+</body>
+</html>

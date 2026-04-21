@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Chess Game</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+        }
+        #board {
+            margin: 20px auto;
+        }
+        .info {
+            margin-top: 20px;
+            font-size: 18px;
+        }
+        .status {
+            padding: 10px;
+            background: #f0f0f0;
+            border-radius: 5px;
+            margin: 10px;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        .room-code {
+            font-size: 20px;
+            font-weight: bold;
+            color: #667eea;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>♟️ Multiplayer Chess</h1>
+        <p>Room Code: <span class="room-code" id="roomCodeDisplay"></span></p>
+        <div id="board"></div>
+        <div class="info">
+            <div class="status" id="status">Waiting for opponent...</div>
+            <button onclick="copyRoomCode()">Copy Room Code</button>
+        </div>
+    </div>
+
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <script>
+        const socket = io();
+        const urlParts = window.location.pathname.split('/');
+        const roomCode = urlParts[urlParts.length - 1];
+        let game = new Chess();
+        let myTurn = false;
+        let gameStarted = false;
+        
+        document.getElementById('roomCodeDisplay').innerText = roomCode;
+
+        socket.emit('join_game', { room_code: roomCode });
+
+        socket.on('game_joined', (data) => {
+            if (data.success) {
+                document.getElementById('status').innerHTML = 'Connected! Waiting for opponent...';
+            } else {
+                document.getElementById('status').innerHTML = 'Error: ' + data.error;
+            }
+        });
+
+        socket.on('game_start', (data) => {
+            gameStarted = true;
+            game.load(data.fen);
+            myTurn = (game.turn() === 'w');
+            document.getElementById('status').innerHTML = myTurn ? 'Your turn!' : 'Opponent\'s turn';
+            updateBoard();
+        });
+
+        socket.on('move_made', (data) => {
+            game.load(data.fen);
+            myTurn = (game.turn() === 'w');
+            
+            if (data.checkmate) {
+                document.getElementById('status').innerHTML = 'Checkmate! Game Over!';
+            } else if (data.check) {
+                document.getElementById('status').innerHTML = 'Check! ' + (myTurn ? 'Your turn' : 'Opponent\'s turn');
+            } else {
+                document.getElementById('status').innerHTML = myTurn ? 'Your turn!' : 'Opponent\'s turn';
+            }
+            
+            updateBoard();
+        });
+
+        function updateBoard() {
+            const boardElement = document.getElementById('board');
+            boardElement.innerHTML = '';
+            
+            const boardDiv = document.createElement('div');
+            boardDiv.style.display = 'grid';
+            boardDiv.style.gridTemplateColumns = 'repeat(8, 60px)';
+            boardDiv.style.gap = '0px';
+            
+            for (let row = 0; row < 8; row++) {
+                for (let col = 0; col < 8; col++) {
+                    const square = String.fromCharCode(97 + col) + (8 - row);
+                    const piece = game.get(square);
+                    
+                    const squareDiv = document.createElement('div');
+                    squareDiv.style.width = '60px';
+                    squareDiv.style.height = '60px';
+                    squareDiv.style.display = 'flex';
+                    squareDiv.style.alignItems = 'center';
+                    squareDiv.style.justifyContent = 'center';
+                    squareDiv.style.fontSize = '40px';
+                    squareDiv.style.cursor = 'pointer';
+                    
+                    const isLight = (row + col) % 2 === 0;
+                    squareDiv.style.backgroundColor = isLight ? '#f0d9b5' : '#b58863';
+                    
+                    if (piece) {
+                        const pieceMap = {
+                            'k': '♚', 'q': '♛', 'r': '♜', 'b': '♝', 'n': '♞', 'p': '♟',
+                            'K': '♔', 'Q': '♕', 'R': '♖', 'B': '♗', 'N': '♘', 'P': '♙'
+                        };
+                        let displayChar = pieceMap[piece.type === 'k' ? (piece.color === 'w' ? 'K' : 'k') : 
+                                                      piece.type === 'q' ? (piece.color === 'w' ? 'Q' : 'q') :
+                                                      piece.type === 'r' ? (piece.color === 'w' ? 'R' : 'r') :
+                                                      piece.type === 'b' ? (piece.color === 'w' ? 'B' : 'b') :
+                                                      piece.type === 'n' ? (piece.color === 'w' ? 'N' : 'n') :
+                                                      (piece.color === 'w' ? 'P' : 'p')];
+                        squareDiv.innerHTML = displayChar;
+                    }
+                    
+                    squareDiv.onclick = () => makeMove(square);
+                    boardDiv.appendChild(squareDiv);
+                }
+            }
+            
+            boardElement.appendChild(boardDiv);
+        }
+
+        let selectedSquare = null;
+
+        function makeMove(square) {
+            if (!gameStarted || !myTurn) return;
+            
+            if (selectedSquare === null) {
+                const piece = game.get(square);
+                if (piece && ((piece.color === 'w' && game.turn() === 'w') || (piece.color === 'b' && game.turn() === 'b'))) {
+                    selectedSquare = square;
+                    updateBoard();
+                }
+            } else {
+                const move = game.move({
+                    from: selectedSquare,
+                    to: square,
+                    promotion: 'q'
+                });
+                
+                if (move) {
+                    socket.emit('make_move', {
+                        room_code: roomCode,
+                        move: move.from + move.to
+                    });
+                    selectedSquare = null;
+                } else {
+                    selectedSquare = null;
+                    updateBoard();
+                }
+            }
+        }
+
+        function copyRoomCode() {
+            navigator.clipboard.writeText(roomCode);
+            alert('Room code copied: ' + roomCode);
+        }
+    </script>
+</body>
+</html>
